@@ -1,6 +1,16 @@
 'use strict';
 
 const shownVehicles = new Map();
+let fullApplicationAvailable;
+async function supportsFullApplication() {
+  if (typeof fullApplicationAvailable === 'boolean') return fullApplicationAvailable;
+  const { error } = await client.rpc('prestige_available_fleet', { pickup: day(), return_on: shift(day(), 3) });
+  if (!error) fullApplicationAvailable = true;
+  else if (['PGRST202','42883'].includes(error.code)) fullApplicationAvailable = false;
+  else throw new Error('The reservation service is temporarily unavailable. Please try again or contact Prestige.');
+  return fullApplicationAvailable;
+}
+
 const privateBucket = 'prestige-private-documents';
 const documentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 const useLabels = { commute: 'Daily commute', doordash: 'DoorDash', uber: 'Uber', lyft: 'Lyft', spark: 'Spark', other: 'Other' };
@@ -92,6 +102,7 @@ async function uploadDocument(object, file) {
 }
 
 async function reserveVehicle(id) {
+  if (!(await supportsFullApplication())) return reserveLegacyVehicle(id);
   const vehicle = shownVehicles.get(id);
   if (!vehicle) return;
   const firstDate = [day(), vehicle.details?.availableFrom].filter(Boolean).sort().at(-1);
@@ -229,6 +240,7 @@ function bookingDetails(row) {
 
 async function showLiveBookings(code = new URL(location.href).searchParams.get('booking')) {
   open('My booking', code ? `<p>Confirmation code <strong>${esc(code)}</strong></p><p>Loading reservation details…</p>` : '<p>Loading reservations…</p>');
+  if (!(await supportsFullApplication())) return showLegacyBookings(code);
   const user = await verifiedUser();
   if (!user) {
     open('Find my booking', '<label>Email<input type="email" id="booking-email" required autocomplete="email"></label>');
@@ -246,7 +258,7 @@ async function showLiveBookings(code = new URL(location.href).searchParams.get('
 
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
-  if (button?.dataset.liveReserve) void reserveVehicle(button.dataset.liveReserve);
+  if (button?.dataset.liveReserve) void reserveVehicle(button.dataset.liveReserve).catch(error => open('Reservation', '<p>' + esc(error.message) + '</p>'));
   if (button?.hasAttribute('data-renter-sign-out')) {
     void client.auth.signOut({ scope: 'local' }).then(({ error }) => {
       if (error) note(error.message);
@@ -257,5 +269,5 @@ document.addEventListener('click', event => {
 });
 
 if (new URL(location.href).searchParams.has('booking')) {
-  document.addEventListener('DOMContentLoaded', () => void showLiveBookings());
+  document.addEventListener('DOMContentLoaded', () => void showLiveBookings().catch(error => note(error.message)));
 }

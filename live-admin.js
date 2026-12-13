@@ -46,6 +46,7 @@ function editVehicle(vehicle) {
   elements.rate.value = vehicle.daily_rate_cents / 100;
   elements.published.checked = vehicle.published;
   document.querySelector('#vehicle-editor').open = true;
+  document.querySelector('#fleet-preset').disabled = true;
   for (const key of Object.keys(fleetFields)) elements.namedItem(key).value = vehicle.details?.[key] ?? '';
   elements.photos.value = (vehicle.photos ?? []).join('\n');
   elements.name.focus();
@@ -285,4 +286,6 @@ vehicleForm.addEventListener('submit', async event => {
 });
 
 createVehicleFields();
+setupFleetPresets();
+vehicleForm.addEventListener('reset', () => { document.querySelector('#fleet-preset').disabled = false; });
 loadWorkspace();

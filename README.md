@@ -183,3 +183,32 @@ ConfirmationCode, Vehicle, PickupDate, ReturnDate, RenterName and
 AgreedPrice. Use exactly the configured Renter signer role and add the
 signature, initials and date tabs required by the approved agreement.
 The renter signs and clicks Finish in DocuSign.
+
+## Frontend update from the Prestige specification
+
+This build preserves the current Supabase API and existing site styles.
+Do not run the SQL files or deploy the worker for a frontend-only update.
+When the full application API is already installed, the browser uses
+its existing private upload and application flow. When that API is
+absent, the browser uses the existing pending-reservation API and shows
+a summary of the information that API actually saves. It does not ask
+for private files in that mode. Confirmation codes still require
+authentication to view a reservation.
+
+The existing Auth settings control whether guest verification emails
+and password resets are delivered. The guest fallback uses the
+configured magic-link template and the current website redirect.
+The full application uses the email-code template already described.
+
+Under Fleet, the six vehicles from the specification are available as
+form presets. Add the actual pictures, pickup location, and any other
+details, then publish intentionally. The presets do not write to the database.
+The PDF's 36-hour cancellation window, 30-minute pickup grace period,
+and early-return language are shown in Rental policies. Customer
+cancellations route through the site's existing contact options.
+
+The weekly report uses recorded booked value and booking status. Bank
+receipts, refunds, and card payments cannot be inferred from that value.
+Online checkout, automated contract/email delivery, customer cancellation
+execution, and agreement-aware booking extensions need their existing
+services or server support before they can be offered.

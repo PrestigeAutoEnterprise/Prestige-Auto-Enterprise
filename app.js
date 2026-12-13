@@ -12,8 +12,8 @@ function render(){
   document.querySelector(".hero-image").style.backgroundImage = "url(" + JSON.stringify(safeImage(brand.hero) || "hero.webp") + ")";
   const links=[];
   const phone=brand.phone.replace(/[^\d+]/g,'');
-  if(phone)links.push(['Call us','tel:'+phone],['Text us','sms:'+phone+'?body='+encodeURIComponent(brand.smsMessage ?? siteDefaults.smsMessage)]);
-  if(brand.whatsapp.replace(/\D/g,''))links.push(['WhatsApp','https://wa.me/'+brand.whatsapp.replace(/\D/g,'')+'?text='+encodeURIComponent(brand.smsMessage ?? siteDefaults.smsMessage)]);
+  if(phone)links.push(['Call us','tel:'+phone],['Message us','sms:'+phone+'?body='+encodeURIComponent(brand.smsMessage ?? siteDefaults.smsMessage)]);
+  if(brand.whatsapp.replace(/\D/g,''))links.push(['Message on WhatsApp','https://wa.me/'+brand.whatsapp.replace(/\D/g,'')+'?text='+encodeURIComponent(brand.smsMessage ?? siteDefaults.smsMessage)]);
   if(brand.email)links.push(['Email us','mailto:'+brand.email]);
   for(const k of ['instagram','facebook'])if(webLink(brand[k]))links.push([k[0].toUpperCase()+k.slice(1),brand[k]]);
   get('contact-links').innerHTML=links.map(([label,url])=>`<a href="${esc(url)}">${label}</a>`).join('')||'';
@@ -92,8 +92,8 @@ body.addEventListener('change',updateQuote);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.car)detail(b.dataset.car);
-  if(b.hasAttribute('data-bookings')) publishedFleet ? void showLiveBookings() : bookings();
-  if(b.hasAttribute('data-account')) publishedFleet ? void showLiveBookings() : accountForm(b.dataset.account);
+  if(b.hasAttribute('data-bookings')) publishedFleet ? void showLiveBookings().catch(error => note(error.message)) : bookings();
+  if(b.hasAttribute('data-account')) publishedFleet ? customerAuth('signin') : accountForm(b.dataset.account);
   if(b.hasAttribute('data-reset-account'))note('Password recovery requires a connected email service. Use a separate fictional email to try a new demo account.');
   if(b.dataset.record){const record=read().bookings.find(r=>r.code===b.dataset.record&&account&&r.email===account);if(record)showBooking(record);}
   if(b.hasAttribute('data-cancel'))open('Cancel reservation?', '<p>At least 36 hours’ notice is required for a demo refund. Contact Prestige directly for late changes. A 30-minute no-show grace period applies. Early returns do not automatically qualify for a refund.</p><button class="button" data-confirm-cancel>Confirm cancellation</button>');
@@ -193,20 +193,21 @@ function renderPublishedFleet(vehicles) {
 
   const pickup = trip.start || day();
   const place = trip.location.trim().toLowerCase();
-  const matchingCity = Object.entries(LOCATIONS).find(([, zips]) => zips.includes(place))?.[0].toLowerCase();
+  const matchingCity = Object.entries(LOCATIONS).find(([city, zips]) => city.toLowerCase() === place || zips.includes(place))?.[0].toLowerCase();
+  const outsideServiceArea = Boolean(place && !matchingCity);
   const availability = get('available');
   availability.options[1].text = 'Listing opens by pickup date';
   availability.options[2].text = 'Listing opens after pickup date';
   const matches = vehicles.filter(vehicle => {
     const location = vehicle.details?.location?.toLowerCase() ?? '';
     const opensByPickup = !vehicle.details?.availableFrom || vehicle.details.availableFrom <= pickup;
-    return (!place || location.includes(place) || (matchingCity && location.includes(matchingCity)))
+    return !outsideServiceArea && (!place || location.includes(place) || location.includes(matchingCity))
       && (!typeFilter.value || vehicle.details?.type === typeFilter.value)
       && (!availability.value || (availability.value === 'yes') === opensByPickup);
   });
   const sort = get('sort').value;
   if (sort) matches.sort((a, b) => (a.daily_rate_cents - b.daily_rate_cents) * (sort === 'asc' ? 1 : -1));
-  get('search-status').textContent = place && !matches.length ? 'No listings match these filters.' : '';
+  get('search-status').textContent = outsideServiceArea ? 'Not available in this location.' : place && !matches.length ? 'No listings match these filters.' : '';
   get('fleet').querySelector('.sample').textContent = 'Reservation dates are checked when you submit.';
   get('count').textContent = matches.length + (matches.length === 1 ? ' vehicle' : ' vehicles');
   get('cars').innerHTML = matches.map(vehicle => {
@@ -215,7 +216,7 @@ function renderPublishedFleet(vehicles) {
       return value ? [`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`] : [];
     });
     const images = (vehicle.photos ?? []).map(safeImage).filter(Boolean);
-    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><button class="button" data-live-reserve="${esc(vehicle.id)}">Reserve vehicle</button><p><a href="#contact">Contact us</a></p></div></article>`;
+    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${vehicle.details?.availableFrom > pickup ? `<p class="tag">Listing opens ${esc(vehicle.details.availableFrom)}</p>` : ''}${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><button class="button" data-live-reserve="${esc(vehicle.id)}">Reserve vehicle</button><p><a href="#contact">Contact us</a></p></div></article>`;
   }).join('') || (vehicles.length ? '<p>No vehicles match these filters.</p>' : '<p>No vehicles are currently listed.</p>');
 }
 
@@ -233,6 +234,10 @@ function renderPublishedFleet(vehicles) {
       publishedFleet = [];
     }
     render();
+    const requested = new URL(location.href).searchParams.get('vehicle');
+    if (requested && shownVehicles.has(requested)) {
+      await reserveVehicle(requested).catch(error => note(error.message));
+    }
     if (fleet.status === 'rejected' || fleet.value.error) get('count').textContent = 'The fleet is temporarily unavailable.';
   } catch {
     // Keep the original site available if the content endpoint is unavailable.

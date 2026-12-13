@@ -40,3 +40,26 @@ function createVehicleFields() {
 function readVehicleFields(values) {
   return Object.fromEntries(Object.keys(fleetFields).map(key => [key, values.get(key).trim()]).filter(([, value]) => value !== ''));
 }
+
+const specificationFleet = [
+  { year: '2017', make: 'Toyota', model: 'Corolla', color: 'White', type: 'Sedan', rate: '60' },
+  { year: '2010', make: 'Toyota', model: 'Corolla', color: 'Red', type: 'Sedan', rate: '60' },
+  { year: '2013', make: 'Honda', model: 'CR-V', color: 'Gray', type: 'SUV', rate: '70' },
+  { year: '2014', make: 'Toyota', model: 'Camry', color: 'Gray', type: 'Sedan', rate: '60' },
+  { year: '2013', make: 'Toyota', model: 'Corolla', color: 'Dark Gray', type: 'Sedan', rate: '60' },
+  { year: '2012', make: 'Toyota', model: 'Camry', color: 'Red', type: 'Sedan', rate: '60' }
+];
+
+function setupFleetPresets() {
+  const select = document.querySelector('#fleet-preset');
+  const form = select.form;
+  const label = car => [car.year, car.make, car.model, '·', car.color].join(' ');
+  select.append(...specificationFleet.map((car, index) => new Option(label(car), index)));
+  select.onchange = () => {
+    if (select.value === '' || form.elements.id.value) return;
+    const car = specificationFleet[Number(select.value)];
+    for (const [key, value] of Object.entries(car)) form.elements.namedItem(key).value = value;
+    form.elements.namedItem('name').value = label(car);
+    form.elements.published.checked = false;
+  };
+}
