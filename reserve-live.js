@@ -312,10 +312,17 @@ async function reserveVehicle(id) {
   };
 }
 
-function bookingDetails(row) {
+function bookingDetails(row, payments = null) {
   const app = Array.isArray(row.prestige_rental_applications) ? row.prestige_rental_applications[0] : row.prestige_rental_applications;
   const dates = row.rental_period.match(/\d{4}-\d{2}-\d{2}/g) || [];
   const signing = row.agreement_status === 'completed' ? 'Signed' : row.agreement_status === 'signed' ? 'Awaiting completion' : row.agreement_status.replaceAll('_',' ');
+  const balancePaid = payments?.some(payment => payment.phase === 'balance' && payment.state === 'paid');
+  const balance = app ? Math.max(0, row.total_cents - app.deposit_cents) : 0;
+  const depositDue = app && !app.deposit_received && ['pending','confirmed'].includes(row.status);
+  const balanceDue = app?.deposit_received && !balancePaid && balance > 0 &&
+    ['confirmed','active'].includes(row.status) && dates[0] <= day();
+  const agreementSent = ['sent', 'delivered'].includes(row.agreement_status);
+  const paymentButton = (phase, cents) => `<button type="button" class="button" data-rental-pay="${phase}" data-booking-code="${esc(row.confirmation_code)}">Pay ${phase} · ${dollars(cents)}</button>`;
   const statusText = {
     pending: 'Application received. Prestige will review your reservation.',
     confirmed: 'Prestige has confirmed your reservation.',
@@ -334,7 +341,13 @@ function bookingDetails(row) {
     <dt>Coverage</dt><dd>${app.coverage === 'own' ? 'Your own coverage' : 'Prestige coverage'}</dd>
     <dt>ID review</dt><dd>${app.id_verified ? 'Verified' : 'Pending'}</dd><dt>Coverage review</dt><dd>${app.coverage_verified ? 'Verified' : 'Pending'}</dd>` : ''}</dl>
     ${app ? priceDetails(app.rental_cents, app.coverage_cents, app.delivery_cents, row.total_cents, app.deposit_cents, app.deposit_received) : `<p>Rental total: ${dollars(row.total_cents)}</p>`}
-    ${row.status === 'pending' && (!app || !app.deposit_received) ? '<p>Contact Prestige to arrange your deposit.</p>' : ''}
+    ${balancePaid || app?.deposit_received && balance === 0 ? '<p><strong>Balance paid.</strong></p>' : app?.deposit_received && balance > 0 ? '<p>The remaining balance is due at pickup.</p>' : ''}
+    ${payments && depositDue ? paymentButton('deposit', app.deposit_cents) : ''}
+    ${payments && balanceDue ? paymentButton('balance', balance) : ''}
+    ${!payments && row.status === 'pending' && (!app || !app.deposit_received) ? '<p>Contact Prestige to arrange your deposit.</p>' : ''}
+    ${app?.deposit_received && agreementSent ? '<p role="status"><strong>Deposit received. Check your email to sign your rental contract.</strong></p>' : ''}
+    ${app?.deposit_received && ['awaiting_signature','queued'].includes(row.agreement_status) ? '<p role="status">Deposit received. The contract email is pending. Once it is sent, check your email for the signing link.</p>' : ''}
+    ${app?.deposit_received && row.agreement_status === 'needs_review' ? '<p role="status">Deposit received. Contact Prestige for an update on the contract email.</p>' : ''}
     <p><a href="#contact" data-close-reservation>Contact Prestige about your reservation</a></p></article>`;
 }
 
@@ -347,17 +360,48 @@ async function showLiveBookings(code = new URL(location.href).searchParams.get('
     get('booking-email').after(emailVerification(get('booking-email'), () => showLiveBookings(code)));
     return;
   }
-  let query = client.from('prestige_bookings').select('confirmation_code,rental_period,status,agreement_status,total_cents,prestige_vehicles(name),prestige_rental_applications(full_name,email,phone,physical_address,intended_use,coverage,delivery,vehicle_name,rental_cents,coverage_cents,delivery_cents,deposit_cents,deposit_received,id_verified,coverage_verified)')
+  let query = client.from('prestige_bookings').select('id,confirmation_code,rental_period,status,agreement_status,total_cents,prestige_vehicles(name),prestige_rental_applications(full_name,email,phone,physical_address,intended_use,coverage,delivery,vehicle_name,rental_cents,coverage_cents,delivery_cents,deposit_cents,deposit_received,id_verified,coverage_verified)')
     .eq('renter_id', user.id).order('created_at', { ascending: false });
   if (code) query = query.eq('confirmation_code', code.toUpperCase());
   const { data, error } = await query;
   if (error) { note(error.message); return; }
+  let payments = null;
+  if (window.prestigeOnlinePayments && data.length) {
+    const result = await client.from('prestige_rental_payments').select('booking_id,phase,state')
+      .in('booking_id', data.map(row => row.id));
+    if (!result.error) payments = result.data;
+  }
   open(newlySubmitted ? 'Application submitted' : code ? 'Reservation details' : 'My bookings', '<button type="button" class="plain" data-renter-sign-out>Sign out</button>' +
-    (data.length ? data.map(bookingDetails).join('<hr>') : '<p>No matching reservations for this verified account.</p>'));
+    (data.length ? data.map(row => bookingDetails(row, payments?.filter(payment => payment.booking_id === row.id))).join('<hr>') : '<p>No matching reservations for this verified account.</p>'));
+  if (code && new URL(location.href).searchParams.get('payment') === 'return') {
+    const paid = data[0]?.prestige_rental_applications;
+    const app = Array.isArray(paid) ? paid[0] : paid;
+    if (!app?.deposit_received || payments?.some(payment => payment.phase === 'balance' && payment.state === 'open')) {
+      note('Payment verification may take a moment. Refresh this page to check the status.');
+    }
+  }
 }
 
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
+  if (button?.dataset.rentalPay) {
+    button.disabled = true;
+    void (async () => {
+      try {
+        const { data, error } = await client.functions.invoke('rental-checkout', {
+          body: { code: button.dataset.bookingCode, phase: button.dataset.rentalPay }
+        });
+        if (error) throw error;
+        const target = new URL(data.url);
+        if (target.origin !== 'https://checkout.stripe.com') throw new Error('Unexpected checkout URL.');
+        location.assign(target.href);
+      } catch {
+        note('Could not open checkout. Refresh My booking or contact Prestige.');
+      } finally {
+        button.disabled = false;
+      }
+    })();
+  }
   if (button?.dataset.liveReserve) void reserveVehicle(button.dataset.liveReserve).catch(error => open('Reservation', '<p>' + esc(error.message) + '</p>'));
   if (button?.hasAttribute('data-renter-sign-out')) {
     void client.auth.signOut({ scope: 'local' }).then(({ error }) => {

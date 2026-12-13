@@ -226,3 +226,32 @@ For the older reservation API, the site offers a pending request and a
 review screen using the fields the server can accept. The database and
 provider files are identical to the previous build and do not need
 redeployment for this frontend update.
+
+## Stripe deposit and pickup balance
+
+Deploy rental-payments-migration.sql after the application migration.
+Deploy rental-checkout and stripe-rental-webhook on Supabase. The
+checkout function validates the signed-in renter using Supabase Auth.
+The Stripe webhook is deployed without Supabase gateway JWT verification
+and authenticates Stripe's requests using its signed raw payload.
+
+Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and PRESTIGE_BOOKING_URL in
+Supabase Edge Function secrets. Configure Stripe's webhook endpoint to
+send checkout.session.completed and checkout.session.expired. Use the
+same Stripe mode for the secret key and webhook endpoint. Do not put
+either secret in site files or GitHub.
+
+Run a test-mode checkout and verify the payment state in My booking,
+then enable prestigeOnlinePayments in payments-config.js. Card entry
+happens on Stripe. The balance becomes payable at pickup for confirmed
+or active bookings. Amounts come from the existing booking records.
+
+The $100 deposit is recorded by the verified webhook. The contract
+email is sent by the separate DocuSign worker after the existing
+review prerequisites. Once DocuSign reports the agreement sent,
+My booking tells the renter to check their email to sign. The Stripe
+return URL cannot mark a payment as received.
+
+Prestige production already has the payment migration and the three Edge
+Functions deployed. Configure provider credentials and webhook settings
+before activating online payments in the frontend.
