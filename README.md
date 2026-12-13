@@ -147,3 +147,39 @@ inventory. The listing-date filter compares the vehicle's configured
 start date against the requested pickup. The server verifies actual
 availability against reservations on submission. A location on a fleet
 record allows the public location search to match it.
+
+## Full rental application rollout
+
+Apply booking-application-migration.sql together with deploying this
+version of the website. It replaces the old renter reservation RPC and
+requires the earlier Prestige migrations. The latest upgrade is not
+pre-applied. Verify in staging before accepting real documents.
+
+Set the Supabase Auth email template for passwordless login to include
+{{ .Token }} and configure a sender that can deliver verification codes
+to customer addresses. Guests verify their email without a password or
+a registration form. The verified email controls My booking access.
+An email link contains only the confirmation code and still requires
+the associated verified email to access booking details.
+
+Owners and managers can review application documents via short-lived
+download links. Finance can read booking summaries without document
+access. Configure a retention policy for completed and abandoned
+application documents before launch.
+
+The existing coverage assumption is USD $8 per day. Delivery adds $30
+and the $100 deposit is credited toward the estimate. The site does
+not collect or charge the deposit. Staff may mark it received only
+after confirming the payment independently. Confirmation and DocuSign
+dispatch require staff review and deposit recording as applicable:
+the receipt email is sent after submission and the signing request
+after ID, coverage and deposit checks. Signed status is shown when
+DocuSign reports the envelope completed.
+
+The worker also needs RESEND_API_KEY, PRESTIGE_FROM_EMAIL (verified
+sender), and PRESTIGE_BOOKING_URL (public index.html URL) for receipt
+emails. The corresponding DocuSign template text tabs are BookingID,
+ConfirmationCode, Vehicle, PickupDate, ReturnDate, RenterName and
+AgreedPrice. Use exactly the configured Renter signer role and add the
+signature, initials and date tabs required by the approved agreement.
+The renter signs and clicks Finish in DocuSign.

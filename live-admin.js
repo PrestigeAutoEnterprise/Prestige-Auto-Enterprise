@@ -63,7 +63,9 @@ function renderList(list, records, describe, action) {
       button.addEventListener('click', () => action(record));
       row.append(' ', button);
     }
-    if (list === bookingList && ['owner', 'manager'].includes(membership)) row.append(' ', bookingStatusControl(record));
+    if (list === bookingList && ['owner', 'manager'].includes(membership)) {
+      row.append(' ', bookingStatusControl(record), applicationReview(record));
+    }
     return row;
   });
   if (!entries.length) {
@@ -74,6 +76,78 @@ function renderList(list, records, describe, action) {
   list.replaceChildren(...entries);
 }
 
+
+function applicationReview(booking) {
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Renter application and documents';
+  details.append(summary);
+  details.addEventListener('toggle', async () => {
+    if (!details.open || details.children.length > 1) return;
+    const panel = document.createElement('div');
+    panel.textContent = 'Loading application…';
+    details.append(panel);
+    const { data, error } = await client.from('prestige_rental_applications').select('*').eq('booking_id', booking.id).maybeSingle();
+    if (error || !data) {
+      panel.textContent = error?.message ?? 'No application is attached.';
+      return;
+    }
+    panel.textContent = '';
+    for (const [label, value] of Object.entries({
+      Renter: data.full_name, Email: data.email, Phone: data.phone, Address: data.physical_address,
+      'Date of birth': data.dob, 'Intended use': data.intended_use, 'Coverage option': data.coverage,
+      Delivery: data.delivery ? 'Requested' : 'Pickup'
+    })) {
+      const line = document.createElement('p');
+      line.textContent = label + ' · ' + value;
+      panel.append(line);
+    }
+    for (const [label, object] of [['Government ID', data.id_path], ['Insurance proof', data.proof_path]]) {
+      if (!object) continue;
+      const button = document.createElement('button');
+      button.className = 'plain';
+      button.textContent = 'Get private link for ' + label;
+      button.onclick = async () => {
+        const result = await client.storage.from('prestige-private-documents').createSignedUrl(object, 60, { download: true });
+        if (result.error) { statusMessage.textContent = result.error.message; return; }
+        const link = document.createElement('a');
+        link.href = result.data.signedUrl;
+        link.textContent = 'Download ' + label;
+        link.rel = 'noreferrer';
+        button.replaceWith(link);
+      };
+      panel.append(button);
+    }
+    const review = document.createElement('form');
+    const flags = {id_verified: 'ID verified', coverage_verified: 'Coverage verified', deposit_received: 'Deposit received outside this website'};
+    for (const [key, caption] of Object.entries(flags)) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = key;
+      input.checked = data[key];
+      label.append(input, caption);
+      review.append(label);
+    }
+    const save = document.createElement('button');
+    save.className = 'plain';
+    save.textContent = 'Save review';
+    review.append(save);
+    review.onsubmit = async event => {
+      event.preventDefault();
+      const values = new FormData(review);
+      save.disabled = true;
+      try {
+        const { error } = await client.from('prestige_rental_applications')
+          .update(Object.fromEntries(Object.keys(flags).map(key => [key, values.has(key)])))
+          .eq('booking_id', booking.id).select('booking_id').single();
+        statusMessage.textContent = error?.message ?? 'Application review saved.';
+      } finally { save.disabled = false; }
+    };
+    panel.append(review);
+  });
+  return details;
+}
 
 function bookingStatusControl(booking) {
   const control = document.createElement('form');
