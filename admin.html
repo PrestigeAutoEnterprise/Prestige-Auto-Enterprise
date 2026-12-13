@@ -15,9 +15,18 @@
   <script defer src="live-admin.js"></script>
   <script defer src="pro-admin.js"></script>
 </head>
-<body class="dashboard">
-  <header class="top"><div class="wrap bar"><a href="index.html" class="brand">Prestige Enterprise</a><button class="plain" id="sign-out" hidden>Sign out</button></div></header>
-  <main class="wrap fleet">
+<body class="dashboard prestige-admin">
+  <a class="skip-admin" href="#admin-main">Skip to dashboard</a>
+  <aside class="admin-sidebar">
+    <a href="index.html" class="admin-brand"><span class="admin-monogram" aria-hidden="true">PA</span><span>Prestige</span><small>Auto Enterprise</small></a>
+    <nav id="operations-nav" aria-label="Dashboard sections" hidden></nav>
+    <a class="admin-site-link" href="index.html">↗ <span>View website</span></a>
+  </aside>
+  <main class="admin-main" id="admin-main" tabindex="-1">
+    <header class="admin-toolbar">
+      <span id="admin-page-title">Operations</span>
+      <div id="admin-account" class="admin-account" hidden><span id="staff-role"></span><button class="plain" id="sign-out" hidden>Sign out</button></div>
+    </header>
     <section class="admin-login" id="login" hidden>
       <p class="eyebrow">Prestige Enterprise</p>
       <h1>Staff sign in</h1>
@@ -29,15 +38,19 @@
     </section>
     <p id="connection-status" role="status">Checking your session…</p>
     <section id="live-workspace" hidden>
-      <p class="eyebrow" id="staff-role"></p>
-      <div class="ops-banner"><div><h1>Rental operations</h1><p>Manage the fleet, track bookings, and publish your website.</p></div><a href="index.html" class="button">View website ↗</a></div>
-      <nav id="operations-nav" aria-label="Dashboard sections"></nav>
-      <section id="live-overview" hidden><h2>Overview</h2><div id="overview-metrics" class="ops-metrics"></div></section>
+      <section id="live-overview" hidden aria-label="Overview">
+        <div class="ops-banner"><div><h1>Rental operations</h1><button class="button" type="button" id="overview-add-vehicle" hidden>Add vehicle</button></div></div>
+        <div id="overview-metrics" class="ops-metrics"></div>
+        <div class="admin-overview-grid" id="overview-bookings" hidden>
+          <section class="admin-panel"><h2>Recent reservations</h2><div class="admin-table-wrap">
+            <table class="admin-table"><thead><tr><th scope="col">Booking</th><th scope="col">Renter</th><th scope="col">Vehicle</th><th scope="col">Status</th></tr></thead><tbody id="overview-reservations"></tbody></table>
+          </div></section>
+          <section class="admin-panel"><h2>Needs attention</h2><div id="overview-attention"></div></section>
+        </div>
+      </section>
       <section id="live-reports" hidden><h2>Booking report</h2><label>Period <select id="report-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></label><div id="report-metrics" class="ops-metrics"></div><button id="download-report" class="button">Download CSV</button></section>
       <section id="live-staff" hidden><h2>Staff access</h2><p>Add a confirmed Supabase Auth user by email. Managers manage fleet and bookings. Fleet staff edit vehicles. Finance staff can view bookings and export reports.</p><form id="staff-form" class="admin-form fields"><label>Email<input type="email" name="email" required></label><label>Role<select name="role"><option value="manager">Manager</option><option value="fleet">Fleet</option><option value="finance">Finance</option></select></label><label>Status<select name="enabled"><option value="true">Active</option><option value="false">Revoked</option></select></label><button class="button">Save staff access</button></form><p id="staff-status" role="status"></p><ul id="staff-list"></ul></section>
-      <div class="filters">
-        <button class="plain" type="button" id="refresh-records">Refresh records</button>
-      </div>
+      <div class="admin-refresh"><button class="plain" type="button" id="refresh-records">Refresh records</button></div>
       <section id="site-editor" hidden><h2>Website content</h2><p id="site-editor-status" role="status"></p><form id="site-content-form"></form></section>
       <section id="live-fleet" hidden>
         <h2>Fleet</h2>
@@ -57,7 +70,7 @@
       </section>
       <section id="live-bookings" hidden>
         <h2>Bookings</h2>
-        <ul id="booking-list"></ul>
+        <p id="booking-filter-status" hidden></p><button type="button" class="plain" id="clear-booking-filter" hidden>Show all bookings</button><ul id="booking-list"></ul>
       </section>
     </section>
   </main>

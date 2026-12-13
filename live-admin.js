@@ -30,6 +30,9 @@ function showSignIn(message) {
   membership = null;
   document.querySelector('#site-editor').hidden = true;
   workspace.hidden = true;
+  document.querySelector('#operations-nav').hidden = true;
+  document.querySelector('#admin-account').hidden = true;
+  document.querySelector('#admin-page-title').textContent = 'Operations';
   signOut.hidden = true;
   vehicleList.replaceChildren();
   bookingList.replaceChildren();
@@ -56,6 +59,7 @@ function renderList(list, records, describe, action) {
   const entries = records.map(record => {
     const row = document.createElement('li');
     row.textContent = describe(record);
+    row.dataset.recordId = record.id;
     if (action) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -189,7 +193,7 @@ async function loadWorkspace() {
       canSeeFleet ? client.from('prestige_vehicles')
         .select('id,name,description,daily_rate_cents,published,photos,details').order('name') : {},
       canSeeBookings ? client.from('prestige_bookings')
-        .select('id,confirmation_code,agreement_status,rental_period,status,total_cents,created_at,prestige_vehicles(name)').order('created_at', { ascending: false }) : {}
+        .select('id,confirmation_code,agreement_status,rental_period,status,total_cents,created_at,prestige_vehicles(name),prestige_rental_applications(full_name,vehicle_name,deposit_cents,deposit_received,id_verified,coverage_verified)').order('created_at', { ascending: false }) : {}
     ]);
     if (request !== revision) return;
     if (fleet.error || bookings.error) throw fleet.error || bookings.error;
@@ -205,6 +209,8 @@ async function loadWorkspace() {
     document.querySelector('#live-bookings').hidden = !canSeeBookings;
     login.hidden = true;
     workspace.hidden = false;
+    document.querySelector('#operations-nav').hidden = false;
+    document.querySelector('#admin-account').hidden = false;
     signOut.hidden = false;
     statusMessage.textContent = 'Connected to Prestige Supabase.';
     workspace.dispatchEvent(new CustomEvent('records-loaded', { detail: { role, fleet: fleet.data ?? [], bookings: bookings.data ?? [] } }));
@@ -212,7 +218,11 @@ async function loadWorkspace() {
     if (request !== revision) return;
     showSignIn(error.message);
     const { data } = await client.auth.getSession();
-    if (request === revision) signOut.hidden = !data.session;
+    if (request === revision) {
+      signOut.hidden = !data.session;
+      document.querySelector('#admin-account').hidden = !data.session;
+      document.querySelector('#staff-role').textContent = '';
+    }
   }
 }
 

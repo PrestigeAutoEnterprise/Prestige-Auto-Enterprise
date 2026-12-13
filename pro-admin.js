@@ -16,20 +16,107 @@ let view = 'live-overview';
 let access = [];
 let reportBookings = [];
 
+const navSymbols = { 'live-overview': '⌂', 'live-fleet': '◇', 'live-bookings': '▤', 'live-reports': '▥', 'site-editor': '▣', 'live-staff': '♙' };
+let bookingFilter = null;
+const filterNote = document.querySelector('#booking-filter-status');
+const clearFilter = document.querySelector('#clear-booking-filter');
+
+function filterBookingList() {
+  filterNote.hidden = !bookingFilter;
+  clearFilter.hidden = !bookingFilter;
+  filterNote.textContent = bookingFilter?.label ?? '';
+  for (const row of bookingList.children) {
+    row.hidden = !!bookingFilter && !bookingFilter.ids.has(row.dataset.recordId);
+  }
+  if (bookingFilter && ![...bookingList.children].some(row => !row.hidden)) {
+    filterNote.textContent += ' · No matching bookings';
+  }
+}
+
+function selectAdminView(id, options = {}) {
+  if (!access.includes(id)) return;
+  view = id;
+  bookingFilter = options.filter ?? null;
+  renderNavigation();
+  filterBookingList();
+  const section = document.getElementById(id);
+  section.tabIndex = -1;
+  section.focus({ preventScroll: true });
+  if (id === 'live-staff') void getStaff();
+  if (options.bookingId) {
+    const row = [...bookingList.children].find(item => item.dataset.recordId === options.bookingId);
+    if (row) {
+      row.tabIndex = -1;
+      row.focus();
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  } else section.scrollIntoView({ block: 'nearest' });
+}
+
 function renderNavigation() {
   if (!access.includes(view)) view = access[0];
   nav.replaceChildren(...access.map(id => {
     const button = document.createElement('button');
-    button.textContent = sections[id];
+    const mark = document.createElement('span');
+    mark.setAttribute('aria-hidden','true');
+    mark.textContent = navSymbols[id];
+    button.append(mark, document.createTextNode(sections[id]));
     button.setAttribute('aria-pressed', String(view === id));
-    button.onclick = () => {
-      view = id;
-      renderNavigation();
-      if (id === 'live-staff') void getStaff();
-    };
+    button.onclick = () => selectAdminView(id);
     return button;
   }));
+  document.querySelector('#admin-page-title').textContent = view === 'live-overview' ? 'Operations' : sections[view];
   for (const id of Object.keys(sections)) document.getElementById(id).hidden = view !== id;
+}
+
+clearFilter.onclick = () => { bookingFilter = null; filterBookingList(); };
+document.querySelector('#overview-add-vehicle').onclick = () => {
+  selectAdminView('live-fleet');
+  vehicleForm.reset();
+  document.querySelector('#vehicle-editor').open = true;
+  vehicleForm.elements.namedItem('name').focus();
+};
+
+const applicationFor = booking => Array.isArray(booking.prestige_rental_applications)
+  ? booking.prestige_rental_applications[0] : booking.prestige_rental_applications;
+
+function renderOverviewBookings(bookings, canReview) {
+  const rows = document.querySelector('#overview-reservations');
+  const attention = document.querySelector('#overview-attention');
+  rows.replaceChildren(...bookings.slice(0, 5).map(booking => {
+    const row = document.createElement('tr');
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.textContent = booking.confirmation_code ?? booking.id;
+    link.onclick = () => selectAdminView('live-bookings', { bookingId: booking.id });
+    row.insertCell().append(link);
+    row.insertCell().textContent = applicationFor(booking)?.full_name ?? '—';
+    row.insertCell().textContent = booking.prestige_vehicles?.name ?? applicationFor(booking)?.vehicle_name ?? '—';
+    row.insertCell().textContent = booking.status.replace(/^./, value => value.toUpperCase());
+    return row;
+  }));
+  if (!rows.children.length) {
+    const cell = rows.insertRow().insertCell();
+    cell.colSpan = 4;
+    cell.textContent = 'No reservations yet.';
+  }
+  const open = bookings.filter(booking => !['cancelled','completed'].includes(booking.status));
+  const tasks = [
+    ...(canReview ? [
+      ['Review applications', booking => { const app = applicationFor(booking); return !!app && (!app.id_verified || !app.coverage_verified); }],
+      ['Check pending deposits', booking => { const app = applicationFor(booking); return !!app && !app.deposit_received; }]
+    ] : []),
+    ['Review unsigned contracts', booking => !!booking.agreement_status && !['not_requested','completed','cancelled','voided'].includes(booking.agreement_status)]
+  ];
+  attention.replaceChildren(...tasks.map(([label, predicate]) => {
+    const ids = new Set(open.filter(predicate).map(booking => booking.id));
+    const button = document.createElement('button');
+    const count = document.createElement('span');
+    count.textContent = ids.size + ' ›';
+    button.append(label, count);
+    button.onclick = () => selectAdminView('live-bookings', { filter: { label, ids } });
+    return button;
+  }));
 }
 
 function metrics(destination, values) {
@@ -130,17 +217,38 @@ workspace.addEventListener('records-loaded', ({ detail: { role, fleet, bookings 
     ...(canSeeBookings ? ['live-bookings', 'live-reports'] : []),
     ...(role === 'owner' ? ['site-editor', 'live-staff'] : [])];
   reportBookings = bookings;
+  const canReview = ['owner', 'manager'].includes(role);
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date());
+  document.querySelector('#overview-add-vehicle').hidden = !canSeeFleet;
+  document.querySelector('#overview-bookings').hidden = !canSeeBookings;
+  const pending = bookings.filter(booking => booking.status === 'pending');
+  const deposits = bookings.reduce((sum, booking) => {
+    const app = applicationFor(booking);
+    return sum + (app?.deposit_received ? app.deposit_cents : 0);
+  }, 0);
   metrics(document.querySelector('#overview-metrics'), [
-    ...(canSeeFleet ? [['Fleet vehicles', fleet.length], ['Published vehicles', fleet.filter(car => car.published).length]] : []),
-    ...(canSeeBookings ? [['Pending bookings', bookings.filter(booking => booking.status === 'pending').length],
-      ['Confirmed or active', bookings.filter(booking => ['confirmed', 'active'].includes(booking.status)).length]] : [])
+    ...(canSeeFleet ? [['Published vehicles', fleet.filter(car => car.published).length],
+      ...(!canSeeBookings ? [['Fleet vehicles', fleet.length]] : [])] : []),
+    ...(canSeeBookings ? [
+      [canReview ? 'Pending applications' : 'Pending bookings', canReview ? pending.filter(applicationFor).length : pending.length],
+      ...(canReview ? [['Deposits received', money.format(deposits / 100)]] : []),
+      ['Pickups today', bookings.filter(booking => ['confirmed','active'].includes(booking.status)
+        && booking.rental_period?.slice(1, 11) === today).length]
+    ] : [])
   ]);
+  if (canSeeBookings) renderOverviewBookings(bookings, canReview);
+  filterBookingList();
   renderReport();
   renderNavigation();
 });
 
 signOut.addEventListener('click', () => {
   reportBookings = [];
+  bookingFilter = null;
+  view = 'live-overview';
+  document.querySelector('#overview-reservations').replaceChildren();
+  document.querySelector('#overview-attention').replaceChildren();
+  document.querySelector('#overview-metrics').replaceChildren();
   staffList.replaceChildren();
   staffForm.reset();
   staffStatus.textContent = '';
