@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prestige Enterprise | Staff portal</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script defer src="supabase.js"></script>
+  <script defer src="supabase-client.js"></script>
+  <script defer src="site-content.js"></script>
+  <script defer src="site-editor.js"></script>
+  <link rel="stylesheet" href="pro-admin.css">
+  <script defer src="fleet-fields.js"></script>
+  <script defer src="live-admin.js"></script>
+  <script defer src="pro-admin.js"></script>
+</head>
+<body class="dashboard">
+  <header class="top"><div class="wrap bar"><a href="index.html" class="brand">Prestige Enterprise</a><button class="plain" id="sign-out" hidden>Sign out</button></div></header>
+  <main class="wrap fleet">
+    <section class="admin-login" id="login" hidden>
+      <p class="eyebrow">Prestige Enterprise</p>
+      <h1>Staff sign in</h1>
+      <form id="login-form">
+        <label>Email<input type="email" name="email" autocomplete="username" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="button">Sign in</button>
+      </form>
+    </section>
+    <p id="connection-status" role="status">Checking your session…</p>
+    <section id="live-workspace" hidden>
+      <p class="eyebrow" id="staff-role"></p>
+      <div class="ops-banner"><div><h1>Rental operations</h1><p>Manage the fleet, track bookings, and publish your website.</p></div><a href="index.html" class="button">View website ↗</a></div>
+      <nav id="operations-nav" aria-label="Dashboard sections"></nav>
+      <section id="live-overview" hidden><h2>Overview</h2><div id="overview-metrics" class="ops-metrics"></div></section>
+      <section id="live-reports" hidden><h2>Booking report</h2><label>Period <select id="report-range"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></label><div id="report-metrics" class="ops-metrics"></div><button id="download-report" class="button">Download CSV</button></section>
+      <section id="live-staff" hidden><h2>Staff access</h2><p>Add a confirmed Supabase Auth user by email. Managers manage fleet and bookings. Fleet staff edit vehicles. Finance staff can view bookings and export reports.</p><form id="staff-form" class="admin-form fields"><label>Email<input type="email" name="email" required></label><label>Role<select name="role"><option value="manager">Manager</option><option value="fleet">Fleet</option><option value="finance">Finance</option></select></label><label>Status<select name="enabled"><option value="true">Active</option><option value="false">Revoked</option></select></label><button class="button">Save staff access</button></form><p id="staff-status" role="status"></p><ul id="staff-list"></ul></section>
+      <div class="filters">
+        <button class="plain" type="button" id="refresh-records">Refresh records</button>
+      </div>
+      <section id="site-editor" hidden><h2>Website content</h2><p id="site-editor-status" role="status"></p><form id="site-content-form"></form></section>
+      <section id="live-fleet" hidden>
+        <h2>Fleet</h2>
+        <details id="vehicle-editor"><summary>Add or edit a vehicle</summary><form class="admin-form fields" id="vehicle-form">
+          <input type="hidden" name="id">
+          <label>Vehicle name<input name="name" maxlength="80" required></label>
+          <label>Daily rate ($)<input type="number" name="rate" min="1" max="100000" step="0.01" required></label>
+          <fieldset class="fleet-specifications"><legend>Vehicle specifications</legend><div class="fields" id="vehicle-specs"></div></fieldset>
+          <label>Description<textarea name="description" maxlength="1000"></textarea></label>
+          <label>Gallery image links (one per line)<textarea name="photos"></textarea></label>
+          <label>Upload gallery photos (JPEG, PNG, or WebP, up to 750 KB each)<input type="file" name="uploads" multiple accept="image/jpeg,image/png,image/webp"></label>
+          <label><span>Published</span><input type="checkbox" name="published"></label>
+          <button class="button">Save vehicle</button>
+          <button class="plain" type="reset">Clear form</button>
+        </form></details>
+        <ul id="vehicle-list"></ul>
+      </section>
+      <section id="live-bookings" hidden>
+        <h2>Bookings</h2>
+        <ul id="booking-list"></ul>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
