@@ -52,13 +52,15 @@ async function reserveVehicle(id) {
     return;
   }
   const firstDate = [day(), vehicle.details?.availableFrom].filter(Boolean).sort().at(-1);
+  const selectedPickup = trip.start >= firstDate ? trip.start : '';
+  const selectedReturn = selectedPickup && trip.end >= shift(selectedPickup, 3) ? trip.end : '';
   open('Reserve ' + vehicle.name, `<form id="live-reservation">
     <p>${esc(dollars(vehicle.daily_rate_cents))} per day. Your reservation starts as pending. No payment is charged here.</p>
     <p>Agreement recipient: ${esc(user.email)}</p>
     <p>Prestige uses DocuSign to send the agreement to this email for review and signature.</p>
     <label>Full name for the agreement<input name="renter" required maxlength="100" autocomplete="name"></label>
-    <label>Pickup<input type="date" name="pickup" required min="${esc(firstDate)}"></label>
-    <label>Return<input type="date" name="returnOn" required min="${esc(shift(firstDate, 3))}"></label>
+    <label>Pickup<input type="date" name="pickup" required min="${esc(firstDate)}" value="${esc(selectedPickup)}"></label>
+    <label>Return<input type="date" name="returnOn" required min="${esc(shift(firstDate, 3))}" value="${esc(selectedReturn)}"></label>
     <button class="button">Submit reservation</button>
   </form>`);
   get('live-reservation').onsubmit = async event => {

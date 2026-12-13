@@ -141,3 +141,9 @@ environment before production. The worker records returned envelope IDs
 and polls DocuSign for signature completion. Ambiguous send failures are
 marked needs_review; reconcile the booking ID (transactionId in DocuSign)
 before requeuing to avoid duplicate contracts.
+
+The original public search and fleet filters remain available with live
+inventory. The listing-date filter compares the vehicle's configured
+start date against the requested pickup. The server verifies actual
+availability against reservations on submission. A location on a fleet
+record allows the public location search to match it.

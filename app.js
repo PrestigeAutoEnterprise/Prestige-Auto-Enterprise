@@ -185,18 +185,38 @@ function renderPublishedContent(content) {
 function renderPublishedFleet(vehicles) {
   shownVehicles.clear();
   for (const vehicle of vehicles) shownVehicles.set(vehicle.id, vehicle);
-  search.hidden = true;
-  get('fleet').querySelector('.filters').hidden = true;
-  get('fleet').querySelector('.sample').textContent = '';
-  get('count').textContent = vehicles.length + (vehicles.length === 1 ? ' vehicle' : ' vehicles');
-  get('cars').innerHTML = vehicles.map(vehicle => {
+  const typeFilter = get('type');
+  const selectedType = typeFilter.value;
+  const categories = new Set(['Sedan', 'SUV', ...vehicles.map(vehicle => vehicle.details?.type).filter(Boolean)]);
+  typeFilter.replaceChildren(new Option('All types', ''), ...[...categories].map(type => new Option(type)));
+  if (categories.has(selectedType)) typeFilter.value = selectedType;
+
+  const pickup = trip.start || day();
+  const place = trip.location.trim().toLowerCase();
+  const matchingCity = Object.entries(LOCATIONS).find(([, zips]) => zips.includes(place))?.[0].toLowerCase();
+  const availability = get('available');
+  availability.options[1].text = 'Listing opens by pickup date';
+  availability.options[2].text = 'Listing opens after pickup date';
+  const matches = vehicles.filter(vehicle => {
+    const location = vehicle.details?.location?.toLowerCase() ?? '';
+    const opensByPickup = !vehicle.details?.availableFrom || vehicle.details.availableFrom <= pickup;
+    return (!place || location.includes(place) || (matchingCity && location.includes(matchingCity)))
+      && (!typeFilter.value || vehicle.details?.type === typeFilter.value)
+      && (!availability.value || (availability.value === 'yes') === opensByPickup);
+  });
+  const sort = get('sort').value;
+  if (sort) matches.sort((a, b) => (a.daily_rate_cents - b.daily_rate_cents) * (sort === 'asc' ? 1 : -1));
+  get('search-status').textContent = place && !matches.length ? 'No listings match these filters.' : '';
+  get('fleet').querySelector('.sample').textContent = 'Reservation dates are checked when you submit.';
+  get('count').textContent = matches.length + (matches.length === 1 ? ' vehicle' : ' vehicles');
+  get('cars').innerHTML = matches.map(vehicle => {
     const specs = Object.entries(fleetFields).flatMap(([key, [label]]) => {
       const value = vehicle.details?.[key];
       return value ? [`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`] : [];
     });
     const images = (vehicle.photos ?? []).map(safeImage).filter(Boolean);
-    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><button class="button" data-live-reserve="${esc(vehicle.id)}">Reserve vehicle</button></div></article>`;
-  }).join('') || '<p>No vehicles are currently listed.</p>';
+    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><button class="button" data-live-reserve="${esc(vehicle.id)}">Reserve vehicle</button><p><a href="#contact">Contact us</a></p></div></article>`;
+  }).join('') || (vehicles.length ? '<p>No vehicles match these filters.</p>' : '<p>No vehicles are currently listed.</p>');
 }
 
 (async function loadPublishedSite() {
