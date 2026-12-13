@@ -80,14 +80,40 @@ async function reserveLegacyVehicle(id) {
     <label>Full name for the agreement<input name="renter" required maxlength="100" autocomplete="name"></label>
     <label>Pickup<input type="date" name="pickup" required min="${esc(firstDate)}" value="${esc(selectedPickup)}"></label>
     <label>Return<input type="date" name="returnOn" required min="${esc(shift(firstDate, 3))}" value="${esc(selectedReturn)}"></label>
-    <button class="button">Submit reservation</button>
+    <div id="request-review" hidden></div><button class="plain" type="button" id="request-back" hidden>Back</button><button class="button">Review request</button>
   </form>`);
-  get('live-reservation').onsubmit = async event => {
+  const form = get('live-reservation');
+  const review = get('request-review');
+  const back = get('request-back');
+  const submit = form.querySelector('button[type="submit"], button.button');
+  const fieldsToHide = [...form.querySelectorAll('label')];
+  let reviewing = false;
+  function setReview(value) {
+    reviewing = value;
+    review.hidden = !value;
+    back.hidden = !value;
+    for (const field of fieldsToHide) field.hidden = value;
+    submit.textContent = value ? 'Submit reservation request' : 'Review request';
+  }
+  back.onclick = () => { note(''); setReview(false); };
+  form.onsubmit = async event => {
     event.preventDefault();
     await withLegacyBookingForm(event, async fields => {
       const pickup = fields.get('pickup'), return_on = fields.get('returnOn');
-      if (duration(pickup, return_on) < 3) throw new Error('Choose a rental of at least three days.');
+      const days = duration(pickup, return_on);
+      if (days < 3 || days > 90) throw new Error('Choose a rental of 3 to 90 days.');
       const renter_name = fields.get('renter').trim();
+      if (renter_name.length < 2) throw new Error('Enter your full name.');
+      if (!reviewing) {
+        review.innerHTML = `<h3>Review your reservation request</h3>
+          <dl class="totals"><dt>Vehicle</dt><dd>${esc(vehicle.name)}</dd>
+          <dt>Renter</dt><dd>${esc(renter_name)}</dd><dt>Pickup</dt><dd>${esc(pickup)}</dd>
+          <dt>Return</dt><dd>${esc(return_on)}</dd><dt>Rental subtotal</dt><dd>${dollars(vehicle.daily_rate_cents * days)}</dd>
+          <dt>Required deposit</dt><dd>${dollars(10000)}</dd></dl>
+          <p>Contact Prestige to complete the application and confirm the final estimate.</p>`;
+        setReview(true);
+        return;
+      }
       const fingerprint = JSON.stringify([user.id, id, pickup, return_on, renter_name]);
       const previous = JSON.parse(sessionStorage.getItem('prestige-reservation-request') || 'null');
       const request_key = previous?.fingerprint === fingerprint ? previous.key : crypto.randomUUID();

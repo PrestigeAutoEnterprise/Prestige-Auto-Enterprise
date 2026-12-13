@@ -17,3 +17,7 @@
 .public-specifications { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .7rem; }
 .public-specifications dt { font-weight: 700; }
 .public-specifications dd { margin: 0; white-space: pre-line; }
+
+#live-reservation [data-booking-step] { min-width: 0; margin: 0 0 1rem; padding: 1rem; border: 1px solid #8886; border-radius: .6rem; }
+#live-reservation legend { padding: 0 .35rem; font-weight: 700; }
+#live-reservation #booking-progress { margin-bottom: .7rem; }

@@ -85,7 +85,7 @@ function estimate(vehicle, fields) {
 function priceDetails(rental, coverage, delivery, total, deposit, received = false) {
   return `<dl class="totals"><dt>Rental</dt><dd>${dollars(rental)}</dd>
     <dt>Coverage</dt><dd>${dollars(coverage)}</dd><dt>Delivery</dt><dd>${dollars(delivery)}</dd>
-    <dt>Estimated total</dt><dd>${dollars(total)}</dd>
+    <dt>Estimated total before tax</dt><dd>${dollars(total)}</dd>
     <dt>Deposit ${received ? 'received' : 'due'}</dt><dd>${dollars(deposit)}</dd>
     <dt>Balance after deposit</dt><dd>${dollars(Math.max(0, total - deposit))}</dd></dl>`;
 }
@@ -110,28 +110,105 @@ async function reserveVehicle(id) {
   const returnOn = pickup && trip.end >= shift(pickup, 3) ? trip.end : '';
   const accept = documentTypes.join(',');
   open('Rental application', `<form id="live-reservation" class="admin-form">
-    <p>Renters must be at least 21. A $100 deposit is required to confirm the rental after review.</p>
+    <p id="booking-progress" class="eyebrow" aria-live="polite"></p>
+    <fieldset data-booking-step>
+      <legend>Vehicle and dates</legend>
+      <div class="fields">
+        <label>Vehicle<select name="vehicle" required>${[...shownVehicles.values()].map(car => `<option value="${esc(car.id)}" ${car.id === id ? 'selected' : ''}>${esc(car.name)} · ${dollars(car.daily_rate_cents)}/day</option>`).join('')}</select></label>
+        <label>Pickup<input type="date" name="pickup" required min="${esc(firstDate)}" value="${esc(pickup)}"></label>
+        <label>Return<input type="date" name="returnOn" required min="${esc(shift(firstDate, 3))}" value="${esc(returnOn)}"></label>
+      </div>
+      <p id="application-availability" role="status"></p>
+    </fieldset>
+    <fieldset data-booking-step hidden>
+      <legend>Renter details</legend>
+      <div class="fields">
+        <label>Full name<input name="renter" required minlength="2" maxlength="100" autocomplete="name"></label>
+        <label>Email<input type="email" name="email" required autocomplete="email"></label>
+        <label>Phone number<input type="tel" name="phone" required minlength="7" maxlength="35" autocomplete="tel"></label>
+        <label>Physical address<input name="address" required minlength="5" maxlength="300" autocomplete="street-address"></label>
+        <label>Date of birth<input type="date" name="dob" required autocomplete="bday"></label>
+      </div>
+      <div id="live-email-verification"></div>
+    </fieldset>
+    <fieldset data-booking-step hidden>
+      <legend>Coverage and documents</legend>
+      <div class="fields">
+        <label>Intended use<select name="use" required><option value="">Choose an option</option>${Object.entries(useLabels).map(([key,label]) => `<option value="${key}">${label}</option>`).join('')}</select></label>
+        <label>Coverage<select name="coverage" required><option value="">Choose an option</option><option value="prestige">Prestige coverage · $8/day</option><option value="own">Use my own coverage</option></select></label>
+        <label>Government ID<input type="file" name="identity" accept="${accept}" required></label>
+        <label data-coverage-proof hidden>Proof of insurance<input type="file" name="proof" accept="${accept}"></label>
+      </div>
+      <label><input type="checkbox" name="delivery"> Vehicle delivery · $30</label>
+    </fieldset>
+    <fieldset data-booking-step hidden>
+      <legend>Review and submit</legend>
+      <div id="booking-review"></div>
+      <div id="application-price"></div>
+      <p>A $100 deposit is required to confirm the rental. Submit your application here, then follow up with Prestige to arrange the deposit. The remaining balance is due at vehicle handover.</p>
+    </fieldset>
     <div class="fields">
-      <label>Vehicle<select name="vehicle">${[...shownVehicles.values()].map(car => `<option value="${esc(car.id)}" ${car.id === id ? 'selected' : ''}>${esc(car.name)} · ${dollars(car.daily_rate_cents)}/day</option>`).join('')}</select></label>
-      <label>Full name<input name="renter" required maxlength="100" autocomplete="name"></label>
-      <label>Email<input type="email" name="email" required autocomplete="email"></label>
-      <label>Phone number<input type="tel" name="phone" required minlength="7" maxlength="35" autocomplete="tel"></label>
-      <label>Physical address<input name="address" required minlength="5" maxlength="300" autocomplete="street-address"></label>
-      <label>Date of birth<input type="date" name="dob" required autocomplete="bday"></label>
-      <label>Pickup<input type="date" name="pickup" required min="${esc(firstDate)}" value="${esc(pickup)}"></label>
-      <label>Return<input type="date" name="returnOn" required min="${esc(shift(firstDate, 3))}" value="${esc(returnOn)}"></label>
-      <label>Intended use<select name="use" required>${Object.entries(useLabels).map(([key,label]) => `<option value="${key}">${label}</option>`).join('')}</select></label>
-      <label>Coverage<select name="coverage"><option value="prestige">Prestige coverage · $8/day</option><option value="own">Use my own coverage</option></select></label>
-      <label>Government ID<input type="file" name="identity" accept="${accept}" required></label>
-      <label data-coverage-proof hidden>Proof of insurance<input type="file" name="proof" accept="${accept}"></label>
+      <button class="plain" type="button" id="booking-back" hidden>Back</button>
+      <button class="button" type="submit" id="booking-next">Continue</button>
     </div>
-    <label><input type="checkbox" name="delivery"> Vehicle delivery · $30</label>
-    <p id="application-availability" role="status"></p><div id="live-email-verification"></div>
-    <div id="application-price"></div>
-    <button class="button">Submit rental application</button>
   </form>`);
   const form = get('live-reservation');
   const email = form.elements.email;
+  const steps = [...form.querySelectorAll('[data-booking-step]')];
+  const next = get('booking-next'), back = get('booking-back');
+  let step = 0;
+  let emailVerified = false;
+
+  function showStep(index) {
+    step = index;
+    steps.forEach((panel, i) => { panel.hidden = i !== step; });
+    form.noValidate = true;
+    next.textContent = step === steps.length - 1 ? 'Submit rental application' : 'Continue';
+    back.hidden = step === 0;
+    get('booking-progress').textContent = 'Step ' + (step + 1) + ' of ' + steps.length;
+    if (step === steps.length - 1) {
+      const fields = new FormData(form);
+      const car = shownVehicles.get(fields.get('vehicle'));
+      const summary = [
+        ['Vehicle', car?.name], ['Pickup', fields.get('pickup')], ['Return', fields.get('returnOn')],
+        ['Renter', fields.get('renter')], ['Verified email', fields.get('email')],
+        ['Phone', fields.get('phone')], ['Address', fields.get('address')],
+        ['Intended use', useLabels[fields.get('use')]], ['Coverage', fields.get('coverage') === 'own' ? 'Your own coverage' : 'Prestige coverage'],
+        ['Handover', fields.has('delivery') ? 'Delivery requested' : 'Pickup'],
+        ['Government ID', fields.get('identity')?.name],
+        ...(fields.get('coverage') === 'own' ? [['Coverage proof', fields.get('proof')?.name]] : [])
+      ];
+      get('booking-review').innerHTML = '<dl class="totals">' + summary.map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd>').join('') + '</dl>';
+    }
+    if (index > 0) {
+      const legend = steps[index].querySelector('legend');
+      legend.tabIndex = -1;
+      legend.focus();
+    }
+  }
+
+  function validateStep(index) {
+    for (const control of steps[index].querySelectorAll('input, select')) {
+      if (!control.closest('[hidden]') && !control.reportValidity()) throw new Error('Complete the required fields in this step.');
+    }
+    const fields = new FormData(form);
+    if (index === 0) {
+      const days = duration(fields.get('pickup'), fields.get('returnOn'));
+      if (!fields.get('vehicle') || !Number.isFinite(days) || days < 3 || days > 90) throw new Error('Choose an available vehicle and rental dates 3 to 90 days apart.');
+      if (pendingAvailability) throw new Error('Wait for the availability check, then continue.');
+    }
+    if (index === 1) {
+      if (!eligible(fields.get('dob'))) throw new Error('Renters must be at least 21 years old.');
+      if (!emailVerified) throw new Error('Verify your email before continuing.');
+    }
+    if (index === 2) {
+      checkDocument(fields.get('identity'));
+      if (fields.get('coverage') === 'own') checkDocument(fields.get('proof'));
+    }
+  }
+
+  showStep(0);
+  back.onclick = () => { note(''); showStep(step - 1); };
   function paint() {
     const values = new FormData(form);
     const selected = shownVehicles.get(form.elements.vehicle.value) ?? vehicle;
@@ -148,17 +225,22 @@ async function reserveVehicle(id) {
   const vehicleSelect = form.elements.vehicle;
   const availability = get('application-availability');
   let dateRequest = 0;
+  let pendingAvailability = false;
   async function checkAvailability() {
     const request = ++dateRequest;
     const pickup = form.elements.pickup.value, return_on = form.elements.returnOn.value;
     const days = duration(pickup, return_on);
     if (!Number.isFinite(days) || days < 3 || days > 90) {
       for (const option of vehicleSelect.options) option.disabled = false;
+      pendingAvailability = false;
       availability.textContent = '';
       return;
     }
+    pendingAvailability = true;
+    availability.textContent = 'Checking availability…';
     const { data, error } = await client.rpc('prestige_available_fleet', { pickup, return_on });
     if (request !== dateRequest || !form.isConnected) return;
+    pendingAvailability = false;
     if (error) {
       for (const option of vehicleSelect.options) option.disabled = false;
       availability.textContent = 'Availability will be checked on submission.';
@@ -178,19 +260,28 @@ async function reserveVehicle(id) {
   };
   paint();
   void checkAvailability();
+  next.disabled = true;
+  form.onsubmit = event => event.preventDefault();
   const current = await verifiedUser();
+  next.disabled = false;
   if (!form.isConnected) return;
   if (current) {
     email.value = current.email;
     email.readOnly = true;
+    emailVerified = true;
   } else {
-    get('live-email-verification').append(emailVerification(email, () => note('Email verified. You can now submit your application.')));
+    get('live-email-verification').append(emailVerification(email, () => { emailVerified = true; note('Email verified. You can continue.'); }));
   }
 
   let requestKey, lastSubmission;
   form.onsubmit = async event => {
     event.preventDefault();
     await withRenterForm(event, async fields => {
+      if (step < steps.length - 1) {
+        validateStep(step);
+        showStep(step + 1);
+        return;
+      }
       const user = await verifiedUser();
       if (!user || user.email.toLowerCase() !== email.value.trim().toLowerCase()) throw new Error('Verify your email before submitting.');
       if (!eligible(fields.get('dob'))) throw new Error('Renters must be at least 21 years old.');
@@ -216,7 +307,7 @@ async function reserveVehicle(id) {
       if (application.coverage === 'own') await uploadDocument(root + 'coverage', proof);
       const { data, error } = await client.rpc('prestige_apply_for_rental', { vehicle, pickup, return_on, application, request_key: requestKey }).single();
       if (error) throw error;
-      await showLiveBookings(data.code);
+      await showLiveBookings(data.code, true);
     });
   };
 }
@@ -225,8 +316,16 @@ function bookingDetails(row) {
   const app = Array.isArray(row.prestige_rental_applications) ? row.prestige_rental_applications[0] : row.prestige_rental_applications;
   const dates = row.rental_period.match(/\d{4}-\d{2}-\d{2}/g) || [];
   const signing = row.agreement_status === 'completed' ? 'Signed' : row.agreement_status === 'signed' ? 'Awaiting completion' : row.agreement_status.replaceAll('_',' ');
+  const statusText = {
+    pending: 'Application received. Prestige will review your reservation.',
+    confirmed: 'Prestige has confirmed your reservation.',
+    active: 'Your rental is in progress.',
+    completed: 'Your rental is complete.',
+    cancelled: 'This reservation was cancelled.'
+  }[row.status] ?? '';
   return `<article><h3>${esc(app?.vehicle_name ?? row.prestige_vehicles?.name ?? 'Vehicle reservation')}</h3>
-    <p>Confirmation code <strong>${esc(row.confirmation_code)}</strong></p>
+    <p>${row.status === 'pending' ? 'Booking reference' : 'Confirmation code'} <strong>${esc(row.confirmation_code)}</strong></p>
+    <p>${esc(statusText)}</p>
     <dl class="totals"><dt>Status</dt><dd>${esc(row.status)}</dd><dt>Agreement</dt><dd>${esc(signing)}</dd>
     <dt>Pickup</dt><dd>${esc(dates[0])}</dd><dt>Return</dt><dd>${esc(dates[1])}</dd>
     ${app ? `<dt>Renter</dt><dd>${esc(app.full_name)}</dd><dt>Email</dt><dd>${esc(app.email)}</dd>
@@ -235,10 +334,11 @@ function bookingDetails(row) {
     <dt>Coverage</dt><dd>${app.coverage === 'own' ? 'Your own coverage' : 'Prestige coverage'}</dd>
     <dt>ID review</dt><dd>${app.id_verified ? 'Verified' : 'Pending'}</dd><dt>Coverage review</dt><dd>${app.coverage_verified ? 'Verified' : 'Pending'}</dd>` : ''}</dl>
     ${app ? priceDetails(app.rental_cents, app.coverage_cents, app.delivery_cents, row.total_cents, app.deposit_cents, app.deposit_received) : `<p>Rental total: ${dollars(row.total_cents)}</p>`}
+    ${row.status === 'pending' && (!app || !app.deposit_received) ? '<p>Contact Prestige to arrange your deposit.</p>' : ''}
     <p><a href="#contact" data-close-reservation>Contact Prestige about your reservation</a></p></article>`;
 }
 
-async function showLiveBookings(code = new URL(location.href).searchParams.get('booking')) {
+async function showLiveBookings(code = new URL(location.href).searchParams.get('booking'), newlySubmitted = false) {
   open('My booking', code ? `<p>Confirmation code <strong>${esc(code)}</strong></p><p>Loading reservation details…</p>` : '<p>Loading reservations…</p>');
   if (!(await supportsFullApplication())) return showLegacyBookings(code);
   const user = await verifiedUser();
@@ -252,7 +352,7 @@ async function showLiveBookings(code = new URL(location.href).searchParams.get('
   if (code) query = query.eq('confirmation_code', code.toUpperCase());
   const { data, error } = await query;
   if (error) { note(error.message); return; }
-  open(code ? 'Reservation details' : 'My bookings', '<button type="button" class="plain" data-renter-sign-out>Sign out</button>' +
+  open(newlySubmitted ? 'Application submitted' : code ? 'Reservation details' : 'My bookings', '<button type="button" class="plain" data-renter-sign-out>Sign out</button>' +
     (data.length ? data.map(bookingDetails).join('<hr>') : '<p>No matching reservations for this verified account.</p>'));
 }
 

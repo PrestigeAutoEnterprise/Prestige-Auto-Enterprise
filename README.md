@@ -212,3 +212,17 @@ receipts, refunds, and card payments cannot be inferred from that value.
 Online checkout, automated contract/email delivery, customer cancellation
 execution, and agreement-aware booking extensions need their existing
 services or server support before they can be offered.
+
+## Booking sequence
+
+For the installed full application API, the order is vehicle and dates,
+verified renter details, coverage and private documents, then review and
+submission. My booking shows the reference, verification, deposit, and
+agreement states separately. The current checkout presents the deposit
+requirement and routes renters to Prestige for payment. Rates are shown
+before tax where the current API supplies no tax calculation.
+
+For the older reservation API, the site offers a pending request and a
+review screen using the fields the server can accept. The database and
+provider files are identical to the previous build and do not need
+redeployment for this frontend update.
