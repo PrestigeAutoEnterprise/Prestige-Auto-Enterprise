@@ -62,8 +62,8 @@ function renderReport() {
 reportRange.onchange = renderReport;
 
 document.querySelector('#download-report').onclick = () => {
-  const rows = [['Booking ID', 'Vehicle', 'Rental dates', 'Status', 'Total cents', 'Created at'],
-    ...reportRows().map(row => [row.id, row.prestige_vehicles?.name, row.rental_period, row.status, row.total_cents, row.created_at])];
+  const rows = [['Booking ID', 'Confirmation code', 'Agreement status', 'Vehicle', 'Rental dates', 'Status', 'Total cents', 'Created at'],
+    ...reportRows().map(row => [row.id, row.confirmation_code, row.agreement_status, row.prestige_vehicles?.name, row.rental_period, row.status, row.total_cents, row.created_at])];
   const csv = rows.map(row => row.map(value => {
     const safe = String(value ?? '').replace(/^\s*[=+@-]/, match => "'" + match);
     return '"' + safe.replaceAll('"', '""') + '"';

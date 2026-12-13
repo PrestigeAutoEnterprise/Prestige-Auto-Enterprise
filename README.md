@@ -98,3 +98,46 @@ Authentication → Users. Managers edit fleet and booking status and view report
 Fleet staff edit vehicles. Finance staff view bookings and reports. The owner
 can additionally publish website content and manage staff. The booking report
 covers booked value, not collected payments.
+
+## Live reservations and DocuSign
+
+The reservation migration is already applied to the linked Prestige
+project. Deploy the updated site files. Add the deployed index.html URL
+to Supabase Auth redirect URLs and use a configured email provider for
+public signup verification. Keep email verification enabled.
+
+Published vehicles now offer Reserve vehicle. The renter signs in with
+a verified account, selects dates, and receives a confirmation code.
+The database calculates the vehicle rental subtotal and rejects overlaps.
+Bookings start as pending and appear in Admin → Bookings and My booking.
+“Queued” means the agreement is awaiting dispatch. Booking status and
+agreement status are separate. Checkout and payments are outside this flow.
+
+To activate automatic sending, prepare a DocuSign eSignature template
+from the company's approved rental agreement. Set up the recipient as a
+remote signer, add signature fields and the text tab labels
+ConfirmationCode, Vehicle, PickupDate, ReturnDate and RentalSubtotal.
+Configure any completion notifications in DocuSign. Signed agreements
+remain in the business DocuSign account.
+
+Deploy supabase/functions/docusign-worker as an Edge Function named
+docusign-worker. Configure the following server-side secrets:
+
+- DOCUSIGN_AUTH_HOST (account-d.docusign.com for demo or account.docusign.com for production)
+- DOCUSIGN_INTEGRATION_KEY, DOCUSIGN_USER_ID and DOCUSIGN_ACCOUNT_ID
+- DOCUSIGN_PRIVATE_KEY (PEM PKCS#8; convert PKCS#1 locally if necessary)
+- DOCUSIGN_TEMPLATE_ID and DOCUSIGN_SIGNER_ROLE
+- DOCUSIGN_WORKER_SECRET (random private value shared with the scheduler)
+
+Grant JWT consent for the sender with signature and impersonation scopes.
+Run the worker from a trusted scheduler using an HTTPS POST every minute and
+the x-prestige-worker-secret header. When deploying with gateway JWT
+verification disabled, the function authenticates every request using
+that private header. Keep the scheduler secret in its secret store.
+Do not put any of these credentials in website files or a public repository.
+
+Verify the template with a controlled test recipient in the DocuSign demo
+environment before production. The worker records returned envelope IDs
+and polls DocuSign for signature completion. Ambiguous send failures are
+marked needs_review; reconcile the booking ID (transactionId in DocuSign)
+before requeuing to avoid duplicate contracts.

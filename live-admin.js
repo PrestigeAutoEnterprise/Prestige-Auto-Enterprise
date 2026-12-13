@@ -114,7 +114,7 @@ async function loadWorkspace() {
       canSeeFleet ? client.from('prestige_vehicles')
         .select('id,name,description,daily_rate_cents,published,photos,details').order('name') : {},
       canSeeBookings ? client.from('prestige_bookings')
-        .select('id,rental_period,status,total_cents,created_at,prestige_vehicles(name)').order('created_at', { ascending: false }) : {}
+        .select('id,confirmation_code,agreement_status,rental_period,status,total_cents,created_at,prestige_vehicles(name)').order('created_at', { ascending: false }) : {}
     ]);
     if (request !== revision) return;
     if (fleet.error || bookings.error) throw fleet.error || bookings.error;
@@ -124,7 +124,7 @@ async function loadWorkspace() {
     renderList(vehicleList, fleet.data ?? [],
       car => [car.name, money.format(car.daily_rate_cents / 100), car.published ? 'Published' : 'Draft'].join(' · '), editVehicle);
     renderList(bookingList, bookings.data ?? [],
-      booking => [booking.prestige_vehicles?.name ?? booking.id, booking.rental_period, booking.status, money.format(booking.total_cents / 100)].join(' · '));
+      booking => [booking.confirmation_code ?? booking.id, booking.prestige_vehicles?.name ?? 'Vehicle', booking.rental_period, booking.status, money.format(booking.total_cents / 100), 'Agreement: ' + booking.agreement_status.replaceAll('_', ' ')].join(' · '));
     document.querySelector('#staff-role').textContent = role;
     document.querySelector('#live-fleet').hidden = !canSeeFleet;
     document.querySelector('#live-bookings').hidden = !canSeeBookings;

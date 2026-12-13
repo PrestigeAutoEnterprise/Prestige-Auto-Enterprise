@@ -92,8 +92,8 @@ body.addEventListener('change',updateQuote);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.car)detail(b.dataset.car);
-  if(b.hasAttribute('data-bookings'))bookings();
-  if(b.hasAttribute('data-account'))accountForm(b.dataset.account);
+  if(b.hasAttribute('data-bookings')) publishedFleet ? void showLiveBookings() : bookings();
+  if(b.hasAttribute('data-account')) publishedFleet ? void showLiveBookings() : accountForm(b.dataset.account);
   if(b.hasAttribute('data-reset-account'))note('Password recovery requires a connected email service. Use a separate fictional email to try a new demo account.');
   if(b.dataset.record){const record=read().bookings.find(r=>r.code===b.dataset.record&&account&&r.email===account);if(record)showBooking(record);}
   if(b.hasAttribute('data-cancel'))open('Cancel reservation?', '<p>At least 36 hours’ notice is required for a demo refund. Contact Prestige directly for late changes. A 30-minute no-show grace period applies. Early returns do not automatically qualify for a refund.</p><button class="button" data-confirm-cancel>Confirm cancellation</button>');
@@ -183,6 +183,8 @@ function renderPublishedContent(content) {
 }
 
 function renderPublishedFleet(vehicles) {
+  shownVehicles.clear();
+  for (const vehicle of vehicles) shownVehicles.set(vehicle.id, vehicle);
   search.hidden = true;
   get('fleet').querySelector('.filters').hidden = true;
   get('fleet').querySelector('.sample').textContent = '';
@@ -193,7 +195,7 @@ function renderPublishedFleet(vehicles) {
       return value ? [`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`] : [];
     });
     const images = (vehicle.photos ?? []).map(safeImage).filter(Boolean);
-    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><a class="button" href="#contact">Contact for availability</a></div></article>`;
+    return `<article class="car">${images.length ? `<img src="${esc(images[0])}" alt="${esc(vehicle.name)}">` : ''}<div><h3>${esc(vehicle.name)}</h3><p>${esc(vehicle.description)}</p>${specs.length ? `<details><summary>Vehicle specifications</summary><dl class="public-specifications">${specs.join('')}</dl></details>` : ''}${images.length > 1 ? `<details><summary>More photos</summary><div class="vehicle-gallery">${images.slice(1).map(url => `<img src="${esc(url)}" alt="${esc(vehicle.name)}" loading="lazy">`).join('')}</div></details>` : ''}</div><div class="rate"><strong>${dollars(vehicle.daily_rate_cents)} / day</strong><button class="button" data-live-reserve="${esc(vehicle.id)}">Reserve vehicle</button></div></article>`;
   }).join('') || '<p>No vehicles are currently listed.</p>';
 }
 
