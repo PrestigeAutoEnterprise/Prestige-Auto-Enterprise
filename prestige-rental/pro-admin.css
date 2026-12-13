@@ -1,0 +1,18 @@
+body.dashboard { background: #eef2f5; color: #17252e; }
+.dashboard .top { background: #0c202a; color: #fff; border-bottom: 2px solid #cba66e; }
+.dashboard .top a { color: #fff; }
+.dashboard .fleet { max-width: 1260px; }
+#live-workspace { display: grid; gap: 1rem; }
+.ops-banner { background: linear-gradient(125deg,#0d2431,#214552); color: #fff; border-radius: 1.2rem; padding: clamp(1.4rem,4vw,3rem); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.ops-banner h1 { margin: 0; font-size: clamp(1.8rem,5vw,3.2rem); }
+.ops-banner p { margin: .6rem 0 0; }
+#operations-nav { display: flex; gap: .5rem; flex-wrap: wrap; }
+#operations-nav button { border: 1px solid #b7c5ca; background: white; color: #162d37; padding: .6rem 1rem; border-radius: .55rem; font-weight: 700; cursor: pointer; }
+#operations-nav button[aria-pressed=true] { background: #153744; border-color: #153744; color: white; }
+#live-workspace > section { background: white; border: 1px solid #d3dee1; padding: clamp(1rem,3vw,2rem); border-radius: .9rem; box-shadow: 0 8px 22px #142a3410; }
+#live-workspace > section h2 { margin-top: 0; }
+.fleet-specifications { grid-column: 1 / -1; border: 1px solid #c4d2d8; border-radius: .6rem; }
+#vehicle-editor summary { cursor: pointer; font-weight: 700; }
+#vehicle-list, #booking-list, #staff-list { list-style: none; padding: 0; }
+#vehicle-list li, #booking-list li, #staff-list li { padding: .75rem; border-bottom: 1px solid #dce6e8; overflow-wrap: anywhere; }
+#live-reports .ops-metrics { margin: 1rem 0; }
